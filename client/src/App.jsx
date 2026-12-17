@@ -1,10 +1,17 @@
 
 import { useState } from "react";
 
+const messageStyles = {
+  user: { backgroundColor: "#2563eb", color: "white" },
+  assistant: { backgroundColor: "#f3f4f6", color: "#111827" },
+  error: { backgroundColor: "#fee2e2", color: "#991b1b" },
+};
+
 function App() {
   const [selectedArea, setSelectedArea] = useState(null);
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
 
   const buttonStyle = {
     padding: "16px 32px",
@@ -19,24 +26,43 @@ function App() {
     minWidth: "180px",
   };
 
-  // Send a question to the local chat
-  function handleSend(event) {
+  async function handleSend(event) {
     event.preventDefault();
 
+    const domain = selectedArea;
     const cleanQuestion = question.trim();
 
-    if (!selectedArea || !cleanQuestion) return;
+    if (isLoading || !domain || !cleanQuestion) return;
 
-    setMessages((previous) => [
-      ...previous,
-      {
-        id: crypto.randomUUID(),
-        area: selectedArea,
-        text: cleanQuestion,
-      },
-    ]);
+    function appendMessage(role, text) {
+      const message = { id: crypto.randomUUID(), area: domain, role, text };
+      setMessages((previous) => [...previous, message]);
+    }
 
+    setIsLoading(true);
+    appendMessage("user", cleanQuestion);
     setQuestion("");
+
+    try {
+      const response = await fetch("http://localhost:3001/api/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ domain, question: cleanQuestion }),
+      });
+
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+      const { answer } = await response.json();
+      if (typeof answer !== "string" || !answer.trim()) {
+        throw new Error("Missing answer");
+      }
+
+      appendMessage("assistant", answer);
+    } catch {
+      appendMessage("error", "לא ניתן לקבל תשובה מהשרת. נסו שוב.");
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   // Check connection to the Backend
@@ -114,19 +140,23 @@ function App() {
                 <div
                   key={message.id}
                   style={{
-                    backgroundColor: "#2563eb",
-                    color: "white",
+                    ...messageStyles[message.role],
                     padding: "12px",
                     borderRadius: "10px",
                     marginBottom: "12px",
                     overflowWrap: "anywhere",
                   }}
                 >
-                  <strong>{message.area}:</strong>{" "}
+                  <strong>
+                    {message.role === "assistant" && "LegalAssist AI · "}
+                    {message.role === "error" && "שגיאה · "}
+                    {message.area}:
+                  </strong>{" "}
                   {message.text}
                 </div>
               ))
             )}
+            {isLoading && <p role="status">ממתין לתשובה...</p>}
           </div>
 
           <form
@@ -158,6 +188,7 @@ function App() {
 
             <button
               type="submit"
+              disabled={isLoading}
               style={{
                 ...buttonStyle,
                 margin: 0,
