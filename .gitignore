@@ -16,6 +16,9 @@ build/
 # Logs
 *.log
 
+# Local search quota and SQLite journals
+/server/search-budget.sqlite*
+
 # Editor and OS files
 .vscode/
 .DS_Store
